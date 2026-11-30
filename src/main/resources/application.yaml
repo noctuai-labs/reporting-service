@@ -1,0 +1,45 @@
+server:
+  http2:
+    enabled: true
+
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: ${JDBC_URL:jdbc:postgresql://localhost:5435/nctreporting}
+    username: ${JDBC_USER:reporting}
+    password: ${JDBC_PASSWORD}
+  flyway:
+    url: ${JDBC_URL:jdbc:postgresql://localhost:5435/nctreporting}
+    user: ${FLYWAY_USER:flyway}
+    password: ${FLYWAY_PASSWORD}
+    locations: classpath:migration
+
+application:
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_ADDRESS:localhost:9093}
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP_ID:nct-reporting}
+
+    topics:
+      inbound:
+        alarming-event: ${NCT_ALARMING_EVENT:AlarmingEvent}
+        report-frame-response: ${REPORT_FRAME_RESPONSE_TOPIC:ReportFrameResponse}
+        report-video-response: ${REPORT_VIDEO_RESPONSE_TOPIC:ReportVideoResponse}
+      outbound:
+        report-frame-request: ${REPORT_FRAME_REQUEST_TOPIC:ReportFrameRequest}
+        report-video-request: ${REPORT_VIDEO_REQUEST_TOPIC:ReportVideoRequest}
+
+  sse:
+    heartbeat:
+      interval-millis: ${NCT_REPORTING_SSE_INTERVAL_MILLIS:5000}
+  client:
+    nct-standalone:
+      api:
+        api-key:
+          header: x-api-key
+          value: 186055e2-9632-4379-8450-b95987171701
+        base-path: ${NCT_STANDALONE_API_URL}
+
+springdoc:
+  swagger-ui:
+    url: /openapi/openapi.yaml

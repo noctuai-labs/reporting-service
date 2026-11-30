@@ -1,0 +1,458 @@
+openapi: 3.0.3
+info:
+  title: Alarming reporting API
+  description: Alarming reporting API
+  version: 1.0.0
+  license:
+    name: AGPL-3.0-only
+    url: https://www.gnu.org/licenses/agpl-3.0.html
+  x-commercial-license: Enterprise
+servers:
+  - url: 'http://localhost:8088/alarming-reporting/'
+tags:
+  - name: Settings
+    description: Operations related to global alarming reporting settings
+  - name: Alarming Events
+    description: Operations related to alarming events
+  - name: Alarming Events Streaming
+    description: Streaming operations related to alarming events
+
+paths:
+  /settings:
+    get:
+      tags:
+        - Settings
+      operationId: getSettings
+      summary: Returns global alarming settings
+      responses:
+        200:
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GlobalReportingSettingsResponse'
+    put:
+      tags:
+        - Settings
+      operationId: updateSettings
+      summary: Updates global alarming settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GlobalReportingSettingsUpdateRequest'
+      responses:
+        204:
+          description: No content
+
+  /alarming-events/stream:
+    get:
+      tags:
+        - Alarming Events Streaming
+      operationId: getAlarmingEventsStream
+      summary: Retrieves SSE stream of alarming events.
+      description: |
+        Retrieves SSE stream of alarming events.
+        Possible data bodies are controlled over [event](#/components/schemas/StreamingMessageType) flag of SSE event.\
+        Possible values mapping:\
+          NEW - [AlarmingEventStreamingNewItemResponse](#/components/schemas/AlarmingEventStreamingNewItemResponse)\
+          UPDATE - [AlarmingEventStreamingUpdateResponse](#/components/schemas/AlarmingEventStreamingUpdateResponse)\
+          SSE_STREAM_STATE - meta flag indicating SSE stream status
+          HEARTBEAT - meta flag indicating heartbeat event without a payload, ignorable by consumers
+      parameters:
+        - name: streamIds
+          description: IDs of streams for filtering associated events, will include events related to all streams by default
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+        - name: analyticsTypes
+          description: Analytics types for filtering associated events, will include events related to all Analytics Types by default
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              $ref: '#/components/schemas/AnalyticsType'
+        - name: tagIds
+          description: Stream tag IDs for filtering associated events, will include events related to all tags by default
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+        - name: favouriteOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: ignoredStatus
+          description: Flag controlling filtering by ignored state, will include only unignored events by default
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AlarmingEventIgnoredIncludeStatus'
+        - name: resolvedStatus
+          description: Flag controlling filtering by resolved state, will include only unresolved events by default
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AlarmingEventResolvedIncludeStatus'
+        - name: liveMode
+          description: >
+            Flag controlling whether events should be returned as never-ending stream of live data
+            representing all events meeting filtering criteria and happening after dispatching request
+            or finite list of past events with time frame controlled by parameters `timeFromFrom` and `timeFrameTo`.
+            Defaults to true
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+        - name: timeFrameFrom
+          description: >
+            Start of the time frame for non-live mode in ISO 8601 format.
+            Required when `liveMode` is set to `false`, ignored otherwise
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: timeFrameTo
+          description: >
+            End of the time frame for non-live mode in ISO 8601 format.
+            Required when `liveMode` is set to `false`, ignored otherwise
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        200:
+          description: OK
+          content:
+            text/event-stream:
+              schema:
+                type: array
+                format: event-stream
+                items:
+                  $ref: '#/components/schemas/AlarmingEventStreamingItemResponse'
+
+  /alarming-events/{alarmingEventId}:
+    patch:
+      tags:
+        - Alarming Events
+      operationId: updateAlarmingEvent
+      summary: Update alarming event
+      parameters:
+        - $ref: '#/components/parameters/AlarmingEventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchAlarmingEventRequest'
+
+      responses:
+        200:
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlarmingEventResponse'
+        404:
+          $ref: '#/components/responses/NotFound'
+
+components:
+  schemas:
+    GlobalReportingSettingsResponse:
+      type: object
+      properties:
+        videoCapturePaddingTimeSeconds:
+          type: integer
+        dataRetentionTimeDays:
+          type: integer
+      required:
+        - videoCapturePaddingTimeSeconds
+        - dataRetentionTimeDays
+
+    GlobalReportingSettingsUpdateRequest:
+      type: object
+      properties:
+        videoCapturePaddingTimeSeconds:
+          type: integer
+          default: 5
+        dataRetentionTimeDays:
+          type: integer
+          default: 7
+      required:
+        - videoCapturePaddingTimeSeconds
+        - dataRetentionTimeDays
+
+    AlarmingEventStreamingItemResponse:
+      type: object
+      oneOf:
+        - $ref: '#/components/schemas/AlarmingEventStreamingNewItemResponse'
+        - $ref: '#/components/schemas/AlarmingEventStreamingUpdateResponse'
+
+    AlarmingEventStreamingUpdateResponse:
+      type: object
+      properties:
+        alarmId:
+          type: string
+          format: uuid
+        thumbnail:
+          $ref: '#/components/schemas/RenderedResource'
+        image:
+          $ref: '#/components/schemas/RenderedResource'
+        video:
+          $ref: '#/components/schemas/RenderedResource'
+      required:
+        - alarmId
+
+    AlarmingEventStreamingNewItemResponse:
+      type: object
+      properties:
+        alarmId:
+          type: string
+          format: uuid
+        streamId:
+          type: string
+        streamName:
+          type: string
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/StreamTag'
+        eventType:
+          $ref: '#/components/schemas/EventType'
+        timestamp:
+          type: string
+          format: date-time
+        analyticsType:
+          $ref: '#/components/schemas/AnalyticsType'
+        isFavourite:
+          type: boolean
+        isResolved:
+          type: boolean
+        isIgnored:
+          type: boolean
+        thumbnail:
+          $ref: '#/components/schemas/RenderedResource'
+        image:
+          $ref: '#/components/schemas/RenderedResource'
+        video:
+          $ref: '#/components/schemas/RenderedResource'
+      required:
+        - alarmId
+        - streamId
+        - streamName
+        - tags
+        - eventType
+        - timestamp
+        - analyticsType
+        - isFavourite
+        - isResolved
+        - isIgnored
+        - thumbnail
+        - image
+        - video
+
+    AlarmingEventResponse:
+      type: object
+      properties:
+        alarmId:
+          type: string
+          format: uuid
+        streamId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        analyticsType:
+          $ref: '#/components/schemas/AnalyticsType'
+        eventType:
+          $ref: '#/components/schemas/EventType'
+        isFavourite:
+          type: boolean
+        isResolved:
+          type: boolean
+        isIgnored:
+          type: boolean
+        thumbnail:
+          $ref: '#/components/schemas/RenderedResource'
+        image:
+          $ref: '#/components/schemas/RenderedResource'
+        video:
+          $ref: '#/components/schemas/RenderedResource'
+      required:
+        - alarmId
+        - streamId
+        - timestamp
+        - analyticsType
+        - eventType
+        - isFavourite
+        - isResolved
+        - isIgnored
+        - thumbnail
+        - image
+        - video
+
+    RenderedResource:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/RenderedResourceStatus'
+        failureReason:
+          type: string
+          description: Optional parameter for failure reason, present for `NOT_AVAILABLE` status
+      required:
+        - status
+
+    RenderedResourceStatus:
+      type: string
+      enum:
+        - AVAILABLE
+        - NOT_YET_AVAILABLE
+        - NOT_AVAILABLE
+
+    PatchAlarmingEventRequest:
+      type: object
+      description: Request body for updating existing alarm. All fields are optional, only the ones provided will be updated in the alarm
+      properties:
+        isFavourite:
+          type: boolean
+        isIgnored:
+          type: boolean
+        isResolved:
+          type: boolean
+
+    AnalyticsType:
+      type: string
+      enum:
+        - FallDetection
+        - BedExit
+        - PPE
+        - FireSmoke
+        - FireSmokeTunnel
+        - FlareInspection
+        - IntruderDetection
+
+    EventType:
+      type: string
+      enum:
+        - MISSING_VEST
+        - MISSING_HARD_HAT
+        - FALLEN
+        - FIRE
+        - SMOKE
+        - FLARE_FIRE
+        - FLARE_SMOKE
+        - FIRE_TUNNEL
+        - SMOKE_TUNNEL
+        - BED_EXIT
+        - INTRUDER_DETECTION
+
+    AlarmingEventIgnoredIncludeStatus:
+      type: string
+      enum:
+        - IGNORED
+        - UNIGNORED
+        - ALL
+      default: UNIGNORED
+
+    AlarmingEventResolvedIncludeStatus:
+      type: string
+      enum:
+        - RESOLVED
+        - UNRESOLVED
+        - ALL
+      default: UNRESOLVED
+
+    StreamTag:
+      type: object
+      properties:
+        tagId:
+          type: string
+        tagName:
+          type: string
+      required:
+        - tagId
+        - tagName
+
+    StreamingMessageType:
+      type: string
+      enum:
+        - SSE_STREAM_STATE
+        - NEW
+        - UPDATE
+        - HEARTBEAT
+
+    ErrorResponse:
+      type: object
+      properties:
+        traceId:
+          type: string
+        errorCode:
+          $ref: '#/components/schemas/ErrorCode'
+      required:
+        - traceId
+        - errorCode
+
+    InvalidInputErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ErrorResponse'
+        - type: object
+          properties:
+            failures:
+              type: array
+              items:
+                $ref: '#/components/schemas/ParameterValidationFailure'
+          required:
+            - failures
+
+    ParameterValidationFailure:
+      type: object
+      properties:
+        parameterName:
+          type: string
+        failureCause:
+          $ref: '#/components/schemas/ParameterValidationFailureCause'
+      required:
+        - parameterName
+        - failureCause
+
+    ParameterValidationFailureCause:
+      type: string
+      enum:
+        - MISSING
+        - VALIDATION_FAILED
+
+    ErrorCode:
+      type: string
+      enum:
+        - RESOURCE_NOT_FOUND
+        - INTERNAL_SERVER_ERROR
+        - INVALID_INPUT_ERROR
+
+  parameters:
+    AlarmingEventId:
+      in: path
+      name: alarmingEventId
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

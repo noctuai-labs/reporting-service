@@ -1,0 +1,19 @@
+spring:
+  flyway:
+    clean-disabled: false
+
+application:
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+  client:
+    nct-standalone:
+      api:
+        base-path: dummyBasePath
+
+logging:
+  level:
+    com.noctuai: DEBUG
+    kafka: WARN
+    state.change.logger: WARN
+    org.apache.kafka: ERROR
